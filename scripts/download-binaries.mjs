@@ -369,7 +369,7 @@ async function installImageMagick(scratch, prefix, binDir, sourceRecords) {
     if (process.arch !== "x64") {
       throw new Error("ImageMagick non pubblica un AppImage standalone ARM64; il target Linux supportato dal downloader è x86_64.");
     }
-    const {release, asset, sha256} = await getGithubAsset("ImageMagick/ImageMagick", /-gcc-x86_64\.AppImage$/i, "ImageMagick Linux");
+    const {release, asset, sha256} = await getGithubAsset("ImageMagick/ImageMagick", /(?:-gcc)?-x86_64\.AppImage$/i, "ImageMagick Linux");
     const destination = join(binDir, "magick");
     console.log("Scarico ImageMagick " + release.tag_name + " da GitHub Releases...");
     const downloaded = await downloadFile(asset.browser_download_url, destination, sha256, 150 * 1024 * 1024, true);

@@ -23,6 +23,19 @@ const versionArgs = new Map([
   ["pdfunite", ["-v"]],
   ["yt-dlp", ["--version"]],
 ]);
+const productLicenses = new Map([
+  ["ffmpeg", {author: "FFmpeg contributors", license: "GPL-3.0-or-later"}],
+  ["poppler-utils", {author: "Poppler contributors", license: "GPL-2.0-or-later"}],
+  ["ImageMagick", {author: "ImageMagick Studio LLC", license: "ImageMagick"}],
+  ["yt-dlp", {author: "yt-dlp contributors", license: "Unlicense"}],
+  ["libvips", {author: "libvips contributors", license: "LGPL-2.1-or-later"}],
+]);
+const providerProducts = new Map([
+  ["ImageMagick/ImageMagick", "ImageMagick"],
+  ["https://mendelson.org/imagemagick.html", "ImageMagick"],
+  ["yt-dlp/yt-dlp", "yt-dlp"],
+  ["libvips/build-win64-mxe", "libvips"],
+]);
 
 function printHelp() {
   console.log(`Usage: node scripts/download-binaries.mjs [--target <rust-target-triple>] [--force]
@@ -102,12 +115,14 @@ function run(command, args, options = {}) {
   return result.stdout || "";
 }
 
-function parseUnpinInfoVersion(output) {
+function parseUnpinInfoVersion(output, preferActive = false) {
   const normalized = output
     .replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "")
     .replace(/\r\n?/g, "\n")
     .replace(/^\uFEFF/, "");
-  return normalized.match(/^\s*Version\s*:\s*([^\s"'()]+)/im)?.[1];
+  const active = normalized.match(/^\s*Active\s*:\s*([^\s"'()]+)/im)?.[1];
+  const version = normalized.match(/^\s*Version\s*:\s*([^\s"'()]+)/im)?.[1];
+  return preferActive ? active ?? version : version ?? active;
 }
 
 function githubHeaders() {
@@ -253,18 +268,14 @@ async function installUnpinsPackages(scratch, binDir, sourceRecords) {
   await mkdir(appData, {recursive: true});
 
   console.log("Scarico separatamente FFmpeg/FFprobe e Poppler tramite unpin...");
+  // The install identifiers are ffmpeg and poppler-utils; `Repo:` in info output is source metadata.
   run(unpin.executable, ["install", "--yes", "ffmpeg", "poppler-utils"], {env, stdio: "inherit"});
-  const packageRepositories = new Map([
-    ["ffmpeg", "FFmpeg/FFmpeg"],
-    // Poppler is hosted on GitLab; no authoritative GitHub upstream SPDX entry is available.
-    ["poppler-utils", undefined],
-  ]);
   const packages = [];
   for (const name of ["ffmpeg", "poppler-utils"]) {
     const info = run(unpin.executable, ["info", name], {env, includeStderr: true});
-    const version = parseUnpinInfoVersion(info);
+    const version = parseUnpinInfoVersion(info, true);
     if (!version) throw new Error(`Versione non trovata nell'output di unpin info per ${name}: ${info.trim().slice(0, 300) || "output vuoto"}`);
-    packages.push({name, version, repository: packageRepositories.get(name)});
+    packages.push({name, version});
   }
 
   const installedAliases = [];
@@ -599,34 +610,30 @@ async function generateLicenseInventory(runtimeDir, target, sources) {
   });
   const unpins = sources.find((source) => source.provider === "github.com/unpins");
   for (const item of unpins?.packages ?? []) {
-    const metadata = item.repository ? await fetchGithubRepositoryMetadata(item.repository) : undefined;
+    const metadata = productLicenses.get(item.name);
+    if (!metadata) throw new Error(`Licenza non configurata per il pacchetto unpins ${item.name}.`);
     entries.push({
       name: `${item.name} ${item.version}`,
-      author: metadata?.owner?.login ?? item.repository ?? "Not identified in binary metadata",
-      license: metadata?.license?.spdx_id && metadata.license.spdx_id !== "NOASSERTION" ? metadata.license.spdx_id : "NOASSERTION",
+      author: metadata.author,
+      license: metadata.license,
       targets: [target],
     });
   }
-  const external = [
-    ...sources.filter((source) => source.provider === "ImageMagick/ImageMagick").map((source) => ({name: "ImageMagick", version: source.version, repo: "ImageMagick/ImageMagick"})),
-    ...sources.filter((source) => source.provider === "yt-dlp/yt-dlp").map((source) => ({name: "yt-dlp", version: source.version, repo: "yt-dlp/yt-dlp"})),
-    ...sources.filter((source) => source.provider === "https://mendelson.org/imagemagick.html").map((source) => ({name: "ImageMagick", version: source.version, repo: "ImageMagick/ImageMagick"})),
-    ...sources.filter((source) => source.provider === "libvips/build-win64-mxe").map((source) => ({name: "libvips", version: source.version, repo: "libvips/libvips"})),
-  ];
-  for (const item of external) {
-    const repository = await fetchGithubRepositoryMetadata(item.repo);
-    const license = repository.license?.spdx_id && repository.license.spdx_id !== "NOASSERTION"
-      ? repository.license.spdx_id : "NOASSERTION";
-    entries.push({name: item.name + (item.version ? " " + item.version : ""), author: repository.owner?.login ?? item.repo, license, targets: [target]});
+  for (const source of sources) {
+    const product = providerProducts.get(source.provider);
+    if (!product) continue;
+    const metadata = productLicenses.get(product);
+    if (!metadata) throw new Error(`Licenza non configurata per ${product}.`);
+    entries.push({
+      name: product + (source.version ? " " + source.version : ""),
+      author: metadata.author,
+      license: metadata.license,
+      targets: [target],
+    });
   }
   entries.sort((a, b) => a.name.localeCompare(b.name) || a.license.localeCompare(b.license) || a.author.localeCompare(b.author));
   if (!entries.length) throw new Error("Syft non ha identificato pacchetti nei binari scaricati; inventario licenze non generabile.");
   return {schemaVersion: 1, entries};
-}
-
-async function fetchGithubRepositoryMetadata(repository) {
-  const response = await fetchGithubResponse("https://api.github.com/repos/" + repository);
-  return response.json();
 }
 
 const {target: requestedTarget, force} = parseArgs(process.argv.slice(2));

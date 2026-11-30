@@ -36,6 +36,9 @@ The **Check unpins updates** workflow runs weekly. It calls `unpin info` for
 ImageMagick (`magick`) and yt-dlp. For macOS ImageMagick, it checks the DMG URL
 from the same page used by the downloader. It compares these versions and
 source URLs with `unpins-lock.json` and updates the file only when they change.
+The downloader installs the packages by name with `unpin install ffmpeg poppler-utils`
+and reads `Active:` from `unpin info`; the update workflow reads `Version:` for
+the latest catalog version.
 The check downloads only the small unpin CLI, not the runtime packages or
 binaries. A changed lock starts the workflow that downloads the updated
 packages and rebuilds all platform assets. The lock keeps a pending build flag
@@ -70,11 +73,10 @@ ImageMagick, Poppler, yt-dlp, libvips, and their dependencies before
 redistribution. The project downloader is licensed under AGPL-3.0-only.
 
 The generated `runtime-license-inventory.json` scans the downloaded runtime
-with Syft and uses GitHub API SPDX metadata for GitHub-hosted upstreams. It
-records `NOASSERTION` when a verifiable SPDX identifier is unavailable instead
-of substituting a guessed or hardcoded license. Poppler's upstream is hosted on
-GitLab, so its entry remains `NOASSERTION` unless Syft finds license metadata
-in the downloaded files.
+with Syft to include detected dependencies. The licenses for the runtime's
+direct products are recorded in the downloader's license map; dependencies
+identified by Syft use their SPDX metadata, with `NOASSERTION` when it is not
+available.
 
 The repository's **Biolaris runtime assets** GitHub Actions workflow runs on
 runtime-project changes or by manual dispatch. It builds each

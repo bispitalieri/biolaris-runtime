@@ -13,7 +13,9 @@ function parseUnpinInfoVersion(output) {
     .replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "")
     .replace(/\r\n?/g, "\n")
     .replace(/^\uFEFF/, "");
-  return normalized.match(/^\s*Version\s*:\s*([^\s"'()]+)/im)?.[1];
+  const version = normalized.match(/^\s*Version\s*:\s*([^\s"'()]+)/im)?.[1];
+  const active = normalized.match(/^\s*Active\s*:\s*([^\s"'()]+)/im)?.[1];
+  return version ?? active;
 }
 
 for (const name of ["ffmpeg", "poppler-utils"]) {

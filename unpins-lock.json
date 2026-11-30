@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "unpins": {
+    "ffmpeg": "v8.1.2-1",
+    "poppler-utils": "v26.06.0-1"
+  },
+  "github": {
+    "magick": "unknown",
+    "yt-dlp": "unknown"
+  }
+}

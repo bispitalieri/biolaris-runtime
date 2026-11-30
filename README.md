@@ -9,6 +9,7 @@ finished runtime under `dist/<rust-target-triple>/`.
 
 - Node.js 20 or newer
 - Rust and Cargo (used to install the unpins installer on macOS and Linux)
+- Anchore Syft (used to generate the license inventory from downloaded binaries)
 - `tar` on macOS and Linux; Windows uses the downloaded 7-Zip extractor
 - An internet connection
 
@@ -27,6 +28,17 @@ files:
 ```sh
 npm run binaries:download -- --force
 ```
+
+## unpins updates
+
+The **Check unpins updates** workflow runs weekly. It calls `unpin info` for
+`ffmpeg` and `poppler-utils`, and checks the latest GitHub release tags for
+ImageMagick (`magick`) and yt-dlp. It compares those versions with
+`unpins-lock.json` and updates the file only when a version differs. The check
+downloads only the small unpin CLI, not the runtime packages or binaries. A
+changed lock starts the workflow that downloads the updated packages and
+rebuilds all platform assets. To refresh a runtime manually, run
+`npm run binaries:download -- --force` on its native platform.
 
 The optional `--target <rust-target-triple>` must match the host; cross-platform
 downloads are rejected. Run the downloader on each platform you intend to
@@ -55,7 +67,7 @@ ImageMagick, Poppler, yt-dlp, libvips, and their dependencies before
 redistribution. The project downloader is licensed under AGPL-3.0-only.
 
 The repository's **Biolaris runtime assets** GitHub Actions workflow runs on
-runtime-project changes, weekly, or by manual dispatch. It builds each
+runtime-project changes or by manual dispatch. It builds each
 supported target on a native runner, packages the result with a SHA-256
 checksum, and publishes the assets to the `runtime-latest` prerelease. The
 main app downloader fetches and verifies the matching asset before falling

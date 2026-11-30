@@ -1,0 +1,49 @@
+name: Check unpins updates
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: biolaris-runtime-update-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Compare current upstream assets
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Download unpin CLI
+        run: |
+          curl -fsSL https://unpins.org/unpin-x86_64-linux -o "$RUNNER_TEMP/unpin"
+          curl -fsSL https://unpins.org/unpin-x86_64-linux.sha256 -o "$RUNNER_TEMP/unpin.sha256"
+          (cd "$RUNNER_TEMP" && sha256sum --check unpin.sha256)
+          chmod +x "$RUNNER_TEMP/unpin"
+      - name: Check package versions without installing binaries
+        id: compare
+        env:
+          UNPIN_BIN: ${{ runner.temp }}/unpin
+        run: |
+          node scripts/check-unpins.mjs
+      - name: Save updated unpins versions
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add unpins-lock.json
+          git commit -m "chore: update unpins runtime versions"
+          git push
+      - name: Start asset build for all targets
+        if: steps.compare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run runtime-assets.yml --ref "${GITHUB_REF_NAME}"

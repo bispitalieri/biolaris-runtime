@@ -257,7 +257,12 @@ async function installUnpinsPackages(scratch, binDir, sourceRecords) {
     }
     if (process.platform !== "win32") await chmod(destination, 0o755);
   }
-  sourceRecords.push({provider: "github.com/unpins", packages: ["unpins/ffmpeg", "unpins/poppler-utils"], installer: "unpins/unpin"});
+  const packageHashes = {};
+  for (const tool of ["ffmpeg", "ffprobe", "pdftoppm", "pdfunite"]) {
+    const path = join(binDir, tool + (process.platform === "win32" ? ".exe" : ""));
+    packageHashes[tool] = createHash("sha256").update(await readFile(path)).digest("hex");
+  }
+  sourceRecords.push({provider: "github.com/unpins", packages: ["unpins/ffmpeg", "unpins/poppler-utils"], installer: "unpins/unpin", packageHashes});
 }
 
 async function installYtDlp(scratch, binDir, sourceRecords) {
@@ -511,7 +516,10 @@ async function verifyExisting(prefix, target) {
   try {
     const manifest = JSON.parse(await readFile(join(prefix, "runtime-manifest.json"), "utf8"));
     const expected = [...requiredTools, ...(target.startsWith("x86_64-pc-windows") ? ["vips"] : [])];
-    if (manifest.schemaVersion !== 2 || manifest.targetTriple !== target || !expected.every((tool) => manifest.tools.includes(tool))) return false;
+    if (manifest.schemaVersion !== 2 || manifest.targetTriple !== target || !/^1\.\d+\.\d+$/.test(manifest.runtimeVersion ?? "") || !expected.every((tool) => manifest.tools.includes(tool))) return false;
+    const inventory = JSON.parse(await readFile(join(prefix, "runtime-license-inventory.json"), "utf8"));
+    const inventoryHash = createHash("sha256").update(JSON.stringify(inventory)).digest("hex");
+    if (manifest.licenseInventory?.sha256 !== inventoryHash || !Array.isArray(inventory.entries)) return false;
     for (const tool of expected) {
       const file = join(prefix, "bin", tool + (process.platform === "win32" ? ".exe" : ""));
       const metadata = await stat(file);
@@ -535,7 +543,12 @@ async function installRuntime(sourceDir, target, manifest) {
 
   try {
     await rename(sourceDir, destination);
-    await writeFile(join(destination, "runtime-manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+    const packageInfo = JSON.parse(await readFile(join(projectRoot, "package.json"), "utf8"));
+    const inventory = await generateLicenseInventory(destination, target, manifest.tools);
+    const inventorySha256 = createHash("sha256").update(JSON.stringify(inventory)).digest("hex");
+    const preparedManifest = {...manifest, runtimeVersion: packageInfo.version, licenseInventory: {schemaVersion: 1, file: "runtime-license-inventory.json", sha256: inventorySha256}};
+    await writeFile(join(destination, "runtime-manifest.json"), JSON.stringify(preparedManifest, null, 2) + "\n");
+    await writeFile(join(destination, preparedManifest.licenseInventory.file), JSON.stringify(inventory, null, 2) + "\n");
     await smokeCheck(destination, manifest.tools);
     if (hadPrevious) await rm(backup, {recursive: true, force: true});
   } catch (error) {
@@ -543,6 +556,22 @@ async function installRuntime(sourceDir, target, manifest) {
     if (hadPrevious) await rename(backup, destination).catch(() => {});
     throw error;
   }
+}
+
+async function generateLicenseInventory(runtimeDir, target, tools) {
+  const syft = process.env.SYFT_BIN || "syft";
+  const syftPath = spawnSync(syft, ["version"], {encoding: "utf8", stdio: "pipe"});
+  if (syftPath.error || syftPath.status !== 0) throw new Error("Syft è necessario per generare l'inventario di licenze dai binari e dalle dipendenze. Installa Anchore Syft e riprova.");
+  const output = run(syft, ["scan", "dir:" + runtimeDir, "-o", "spdx-json"], {maxBuffer: 64 * 1024 * 1024});
+  const sbom = JSON.parse(output);
+  const entries = (sbom.packages ?? []).filter((pkg) => pkg.name && pkg.name !== "NOASSERTION").map((pkg) => {
+    const license = [pkg.licenseConcluded, pkg.licenseDeclared].find((value) => value && value !== "NOASSERTION") ?? "NOASSERTION";
+    const authors = (pkg.originator ?? "").replace(/^Organization:|^Person:/, "").trim();
+    return {name: pkg.name + (pkg.versionInfo ? " " + pkg.versionInfo : ""), author: authors || "Not identified in binary metadata", license, targets: [target]};
+  });
+  entries.sort((a, b) => a.name.localeCompare(b.name) || a.license.localeCompare(b.license) || a.author.localeCompare(b.author));
+  if (!entries.length) throw new Error("Syft non ha identificato pacchetti nei binari scaricati; inventario licenze non generabile.");
+  return {schemaVersion: 1, entries};
 }
 
 const {target: requestedTarget, force} = parseArgs(process.argv.slice(2));
@@ -591,7 +620,6 @@ try {
     omittedTools: process.platform === "win32" ? [] : ["vips"],
     standalone: true,
     sources: sourceRecords,
-    downloadedAt: new Date().toISOString(),
   };
   console.log("Verifico l'avvio dei binari scaricati...");
   await smokeCheck(prefix, tools);

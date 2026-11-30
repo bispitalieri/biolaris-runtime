@@ -69,6 +69,13 @@ their own licenses; review the licenses and codec configuration of FFmpeg,
 ImageMagick, Poppler, yt-dlp, libvips, and their dependencies before
 redistribution. The project downloader is licensed under AGPL-3.0-only.
 
+The generated `runtime-license-inventory.json` scans the downloaded runtime
+with Syft and uses GitHub API SPDX metadata for GitHub-hosted upstreams. It
+records `NOASSERTION` when a verifiable SPDX identifier is unavailable instead
+of substituting a guessed or hardcoded license. Poppler's upstream is hosted on
+GitLab, so its entry remains `NOASSERTION` unless Syft finds license metadata
+in the downloaded files.
+
 The repository's **Biolaris runtime assets** GitHub Actions workflow runs on
 runtime-project changes or by manual dispatch. It builds each
 supported target on a native runner, packages the result with a SHA-256

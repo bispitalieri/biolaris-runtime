@@ -25,8 +25,18 @@ for (const [name, repository] of [["magick", "ImageMagick/ImageMagick"], ["yt-dl
   if (!release.tag_name || release.draft || release.prerelease) throw new Error(`Release stabile non trovata per ${repository}`);
   versions.github[name] = release.tag_name;
 }
+const imagemagickPage = await fetch("https://mendelson.org/imagemagick.html");
+if (!imagemagickPage.ok) throw new Error(`Controllo DMG ImageMagick fallito: HTTP ${imagemagickPage.status}`);
+const pageUrl = "https://mendelson.org/imagemagick.html";
+const html = await imagemagickPage.text();
+const dmgLink = [...html.matchAll(/href\s*=\s*["']([^"']+\.dmg(?:\?[^"']*)?)["']/gi)]
+  .map((match) => new URL(match[1], pageUrl).toString())
+  .find((url) => /ImageMagick/i.test(url));
+if (!dmgLink) throw new Error("DMG ImageMagick non trovato sulla pagina del distributore macOS");
+versions.github.magickMacAsset = dmgLink;
 
 const changed = Object.entries(versions).some(([source, entries]) => Object.entries(entries).some(([name, version]) => lock[source]?.[name] !== version));
-if (changed) await writeFile(lockPath, JSON.stringify({schemaVersion: 1, ...versions}, null, 2) + "\n");
-if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
-console.log(changed ? `Versioni unpins aggiornate: ${JSON.stringify(versions)}` : "Versioni unpins invariate.");
+const pendingBuild = changed || lock.pendingBuild === true;
+if (changed) await writeFile(lockPath, JSON.stringify({schemaVersion: 1, ...versions, pendingBuild: true}, null, 2) + "\n");
+if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `changed=${changed}\npending_build=${pendingBuild}\n`);
+console.log(changed ? `Versioni upstream aggiornate: ${JSON.stringify(versions)}` : pendingBuild ? "Build precedente ancora da completare: verrà ritentata." : "Versioni upstream invariate.");

@@ -43,7 +43,7 @@ jobs:
           git commit -m "chore: update unpins runtime versions"
           git push
       - name: Start asset build for all targets
-        if: steps.compare.outputs.changed == 'true'
+        if: steps.compare.outputs.pending_build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run runtime-assets.yml --ref "${GITHUB_REF_NAME}"

@@ -6,6 +6,8 @@
   },
   "github": {
     "magick": "unknown",
-    "yt-dlp": "unknown"
-  }
+    "yt-dlp": "unknown",
+    "magickMacAsset": "unknown"
+  },
+  "pendingBuild": false
 }

@@ -33,11 +33,14 @@ npm run binaries:download -- --force
 
 The **Check unpins updates** workflow runs weekly. It calls `unpin info` for
 `ffmpeg` and `poppler-utils`, and checks the latest GitHub release tags for
-ImageMagick (`magick`) and yt-dlp. It compares those versions with
-`unpins-lock.json` and updates the file only when a version differs. The check
-downloads only the small unpin CLI, not the runtime packages or binaries. A
-changed lock starts the workflow that downloads the updated packages and
-rebuilds all platform assets. To refresh a runtime manually, run
+ImageMagick (`magick`) and yt-dlp. For macOS ImageMagick, it checks the DMG URL
+from the same page used by the downloader. It compares these versions and
+source URLs with `unpins-lock.json` and updates the file only when they change.
+The check downloads only the small unpin CLI, not the runtime packages or
+binaries. A changed lock starts the workflow that downloads the updated
+packages and rebuilds all platform assets. The lock keeps a pending build flag
+until publication succeeds, so failed dispatches and builds are retried on the
+next scheduled check. To refresh a runtime manually, run
 `npm run binaries:download -- --force` on its native platform.
 
 The optional `--target <rust-target-triple>` must match the host; cross-platform

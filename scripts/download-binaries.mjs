@@ -98,7 +98,16 @@ function run(command, args, options = {}) {
     const details = (result.stderr || result.stdout || "").trim();
     throw new Error(command + " è terminato con codice " + result.status + (details ? ": " + details : "."));
   }
+  if (options.includeStderr) return [result.stdout, result.stderr].filter((stream) => stream?.trim()).join("\n");
   return result.stdout || "";
+}
+
+function parseUnpinInfoVersion(output) {
+  const normalized = output
+    .replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/^\uFEFF/, "");
+  return normalized.match(/^\s*Version\s*:\s*([^\s"'()]+)/im)?.[1];
 }
 
 function githubHeaders() {
@@ -252,9 +261,9 @@ async function installUnpinsPackages(scratch, binDir, sourceRecords) {
   ]);
   const packages = [];
   for (const name of ["ffmpeg", "poppler-utils"]) {
-    const info = run(unpin.executable, ["info", name], {env});
-    const version = info.match(/^\s*Version:\s*([^\s"']+)(?=\s|$)/im)?.[1];
-    if (!version) throw new Error(`Versione non trovata nell'output di unpin info per ${name}.`);
+    const info = run(unpin.executable, ["info", name], {env, includeStderr: true});
+    const version = parseUnpinInfoVersion(info);
+    if (!version) throw new Error(`Versione non trovata nell'output di unpin info per ${name}: ${info.trim().slice(0, 300) || "output vuoto"}`);
     packages.push({name, version, repository: packageRepositories.get(name)});
   }
 

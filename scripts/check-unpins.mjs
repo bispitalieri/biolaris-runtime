@@ -8,13 +8,21 @@ const lockPath = new URL("../unpins-lock.json", import.meta.url);
 const lock = JSON.parse(await readFile(lockPath, "utf8"));
 const versions = {unpins: {}, github: {}};
 
+function parseUnpinInfoVersion(output) {
+  const normalized = output
+    .replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/^\uFEFF/, "");
+  return normalized.match(/^\s*Version\s*:\s*([^\s"'()]+)/im)?.[1];
+}
+
 for (const name of ["ffmpeg", "poppler-utils"]) {
   const result = spawnSync(executable, ["info", name], {encoding: "utf8", stdio: "pipe"});
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`unpin info ${name} non riuscito: ${(result.stderr || result.stdout).trim()}`);
   const output = result.stdout + "\n" + result.stderr;
-  const version = output.match(/^\s*Version:\s*([^\s"']+)(?=\s|$)/im)?.[1];
-  if (!version) throw new Error(`Versione di ${name} non trovata nell'output di unpin info; lock lasciato invariato.`);
+  const version = parseUnpinInfoVersion(output);
+  if (!version) throw new Error(`Versione di ${name} non trovata nell'output di unpin info; lock lasciato invariato: ${output.trim().slice(0, 300) || "output vuoto"}`);
   versions.unpins[name] = version;
 }
 

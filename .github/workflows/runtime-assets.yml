@@ -177,7 +177,6 @@ jobs:
             tools: manifest.tools,
             omittedTools: manifest.omittedTools,
             sources: manifest.sources.filter(source => source.provider !== 'unpins/unpin'),
-            licenseInventory: manifest.licenseInventory,
           });
           const current = JSON.parse(fs.readFileSync(currentPath));
           const published = JSON.parse(fs.readFileSync(publishedPath));

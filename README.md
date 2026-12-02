@@ -9,7 +9,6 @@ finished runtime under `dist/<rust-target-triple>/`.
 
 - Node.js 20 or newer
 - Rust and Cargo (used to install the unpins installer on macOS and Linux)
-- Anchore Syft (used to generate the license inventory from downloaded binaries)
 - `tar` on macOS and Linux; Windows uses the downloaded 7-Zip extractor
 - An internet connection
 
@@ -71,12 +70,6 @@ can be archived and published as a platform-specific download. Keep its
 their own licenses; review the licenses and codec configuration of FFmpeg,
 ImageMagick, Poppler, yt-dlp, libvips, and their dependencies before
 redistribution. The project downloader is licensed under AGPL-3.0-only.
-
-The generated `runtime-license-inventory.json` scans the downloaded runtime
-with Syft to include detected dependencies. The licenses for the runtime's
-direct products are recorded in the downloader's license map; dependencies
-identified by Syft use their SPDX metadata, with `NOASSERTION` when it is not
-available.
 
 The repository's **Biolaris runtime assets** GitHub Actions workflow runs on
 runtime-project changes or by manual dispatch. It builds each
